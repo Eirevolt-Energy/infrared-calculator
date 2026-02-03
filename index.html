@@ -1,0 +1,131 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>Éirevolt Energy – Infrared Heater Calculator</title>
+<link rel="icon" type="image/png" href="./favicon.png">
+<link rel="icon" type="image/x-icon" href="./favicon.ico">
+<link rel="apple-touch-icon" href="./favicon.png">
+<meta name="theme-color" content="#28a745" />
+<style>
+  :root{--brand-green:#28a745;--brand-green-dark:#218838;--text:#333;--border:#d9d9d9;--bg:#f9f9f9;--white:#fff}
+  body{font-family:Arial,Helvetica,sans-serif;margin:0;background:var(--bg);color:var(--text)}
+  header{display:flex;align-items:center;gap:14px;padding:16px 20px;background:var(--white);border-bottom:1px solid var(--border)}
+  .brand-logo{height:56px;width:auto;display:block}
+  header h1{margin:0;font-size:22px;color:var(--brand-green);line-height:1.2}
+  main{max-width:1100px;margin:24px auto;padding:0 20px}
+  .card{background:var(--white);border:1px solid var(--border);border-radius:8px;padding:16px;margin-bottom:20px}
+  .card h2{margin:0 0 12px;font-size:18px;color:var(--text)}
+  .note{font-size:13px;color:#666;margin-top:8px}
+  .mono{font-family:Consolas,Monaco,monospace}
+  .tag{display:inline-block;background:#eef8ee;color:var(--brand-green-dark);border:1px solid #cfe8cf;border-radius:999px;padding:2px 8px;font-size:12px}
+  table{width:100%;border-collapse:collapse}
+  th,td{border:1px solid var(--border);padding:8px;text-align:center;vertical-align:middle}
+  th{background:var(--brand-green);color:#fff;font-weight:600}
+  /* FIX: unit dropdown visible */
+  .unit-select{width:60px !important;min-width:60px;max-width:80px}
+  input[type=number], select, input[type=text]{width:100%;box-sizing:border-box;padding:6px 8px;border:1px solid var(--border);border-radius:6px;font-size:14px}
+  .btn{background:var(--brand-green);color:#fff;border:none;padding:10px 14px;border-radius:8px;cursor:pointer;font-weight:600}
+  .btn:hover{background:var(--brand-green-dark)}
+  .slider-wrap{display:flex;align-items:center;gap:10px}
+  .slider-wrap input[type=range]{width:220px}
+  .summary-grid{display:grid;grid-template-columns:repeat(2,1fr);gap:12px}
+  .sub{font-size:12px;color:#666}
+</style>
+</head>
+<body>
+<header>
+  <img class="brand-logo" src="./logo.png" alt="Éirevolt Energy logo" />
+  <h1>Éirevolt Energy – Infrared Heater Calculator</h1>
+</header>
+<main>
+  <div class="card">
+    <h2>How it works</h2>
+    <div class="note">
+      Required power is based on room <strong>volume</strong> and <strong>insulation quality</strong> (target temperature ≈ 21 °C).<br/>
+      <span class="tag">Formula:</span>
+      <span class="mono">W needed = (Length × Width × Height) × Insulation Factor (W/m³)</span>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>Electricity Rate (optional)</h2>
+    <div class="slider-wrap">
+      <input type="range" id="rateSlider" min="0.10" max="0.50" step="0.01" value="0.21">
+      <span>€ <span id="rateDisplay" class="mono">0.21</span> per kWh</span>
+    </div>
+    <div class="sub">Used to estimate cost per hour at full load.</div>
+  </div>
+
+  <div class="card">
+    <h2>Rooms</h2>
+    <table id="roomTable">
+      <thead>
+        <tr>
+          <th>Room</th>
+          <th>Units</th>
+          <th>Length</th>
+          <th>Width</th>
+          <th>Height</th>
+          <th>Insulation</th>
+          <th>W needed</th>
+          <th>Remove</th>
+        </tr>
+      </thead>
+      <tbody></tbody>
+    </table>
+    <div style="margin-top:10px;"><button class="btn" id="addRoomBtn">Add Room</button></div>
+    <div class="note">Insulation factors: Extremely advanced (26), Good (30), Moderate (34), Poor old build (38), Very old / airy windows (42) W/m³.</div>
+  </div>
+
+  <div class="card">
+    <h2>Totals</h2>
+    <div class="summary-grid">
+      <div><strong>Total W needed (sum of rooms):</strong> <span id="totalW" class="mono">0</span> W</div>
+      <div><strong>Estimated cost per hour (full load):</strong> €<span id="costPerHour" class="mono">0.00</span></div>
+    </div>
+  </div>
+</main>
+
+<script>
+document.addEventListener('DOMContentLoaded', function(){
+  var INSULATION_FACTORS = {"extremely":26,"good":30,"moderate":34,"poor":38,"very_old":42};
+  var tableBody = document.querySelector('#roomTable tbody');
+  var addRoomBtn = document.getElementById('addRoomBtn');
+  var totalWEl = document.getElementById('totalW');
+  var costPerHourEl = document.getElementById('costPerHour');
+  var rateSlider = document.getElementById('rateSlider');
+  var rateDisplay = document.getElementById('rateDisplay');
+  function bindLiveUpdate(el, handler){el.addEventListener('input', handler);el.addEventListener('change', handler);} 
+  function toMeters(val, unit){var x=parseFloat(val);if(!isFinite(x)||x<0)return 0;return unit==='ft'?x*0.3048:x;}
+  function calcRoomWatts(L,W,H,unit,ins){var Lm=toMeters(L,unit),Wm=toMeters(W,unit),Hm=toMeters(H,unit),f=INSULATION_FACTORS[ins]||0;return Lm*Wm*Hm*f;}
+  function addRow(def){def=def||{};var tr=document.createElement('tr');
+    tr.innerHTML='<td><input type="text" placeholder="Room" value="'+(def.name||'')+'"></td>'+
+      '<td><select class="unit unit-select"><option value="m"'+(def.unit==='ft'?'':' selected')+'>m</option><option value="ft"'+(def.unit==='ft'?' selected':'')+'>ft</option></select></td>'+
+      '<td><input type="number" min="0" step="0.1" class="len" value="'+(('len' in def)?def.len:4)+'"></td>'+
+      '<td><input type="number" min="0" step="0.1" class="wid" value="'+(('wid' in def)?def.wid:3.5)+'"></td>'+
+      '<td><input type="number" min="0" step="0.1" class="hei" value="'+(('hei' in def)?def.hei:2.4)+'"></td>'+
+      '<td><select class="ins"><option value="extremely">Extremely advanced</option><option value="good" selected>Good</option><option value="moderate">Moderate</option><option value="poor">Poor (old build)</option><option value="very_old">Very old / airy windows</option></select></td>'+
+      '<td class="need mono">0</td>'+
+      '<td><button type="button" class="btn danger remove">X</button></td>';
+    tableBody.appendChild(tr);
+    var fields=tr.querySelectorAll('input, select');for(var i=0;i<fields.length;i++){bindLiveUpdate(fields[i], recalc);} 
+    tr.querySelector('.remove').addEventListener('click', function(){tr.remove();recalc();});
+    recalc();
+  }
+  function recalc(){var rows=tableBody.querySelectorAll('tr'), totalW=0;for(var r=0;r<rows.length;r++){var row=rows[r];
+      var unit=row.querySelector('.unit').value,len=row.querySelector('.len').value,wid=row.querySelector('.wid').value,hei=row.querySelector('.hei').value,ins=row.querySelector('.ins').value;
+      var needW=calcRoomWatts(len,wid,hei,unit,ins);row.querySelector('.need').textContent=Math.round(needW);totalW+=needW;}
+    totalWEl.textContent=Math.round(totalW);
+    var rate=parseFloat(rateSlider.value);var validRate=isFinite(rate)?rate:0;var costPerHour=(totalW/1000)*validRate;costPerHourEl.textContent=costPerHour.toFixed(2);
+  }
+  bindLiveUpdate(rateSlider,function(){rateDisplay.textContent=(+rateSlider.value).toFixed(2);recalc();});
+  rateDisplay.textContent=(+rateSlider.value).toFixed(2);
+  addRoomBtn.addEventListener('click', function(){addRow();});
+  addRow({name:'Living Room', unit:'m'});
+  addRow({name:'Bedroom', unit:'m', len:3.5, wid:3, hei:2.4});
+});
+</script>
+</body>
+</html>
